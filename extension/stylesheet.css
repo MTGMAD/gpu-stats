@@ -9,6 +9,11 @@
     spacing: 3px;
 }
 
+.nvidia-gpu-stats-bar {
+    width: 9px;
+    height: 18px;
+}
+
 .nvidia-gpu-stats-value {
     font-variant-numeric: tabular-nums;
 }

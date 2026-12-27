@@ -14,6 +14,7 @@ import {
     formatTemperature,
     formatVram,
     getTemperatureLevel,
+    getTemperatureRatio,
     getUsageLevel,
 } from '../extension/lib/formatter.js';
 
@@ -49,6 +50,15 @@ test('getTemperatureLevel evaluates warning, critical, and optional low levels c
     assert.equal(getTemperatureLevel(92, opts), 'critical');
     assert.equal(getTemperatureLevel(null, opts), 'normal');
     assert.equal(getTemperatureLevel(95, {...opts, enabled: false}), 'normal');
+});
+
+test('getTemperatureRatio normalizes Celsius onto 0..1 with clamping', () => {
+    assert.equal(getTemperatureRatio(25, 85), 0);
+    assert.equal(getTemperatureRatio(10, 85), 0);
+    assert.equal(getTemperatureRatio(60, 85), 0.5);
+    assert.equal(getTemperatureRatio(95, 85), 1);
+    assert.equal(getTemperatureRatio(110, 85), 1);
+    assert.equal(getTemperatureRatio(null, 85), null);
 });
 
 test('getUsageLevel classifies percentages into low, warning, and critical when enabled', () => {
@@ -96,20 +106,27 @@ test('formatMetric defaults to neutral usage colors when usageColorEnabled is fa
         usageCriticalPct: 80,
     };
 
-    assert.deepEqual(formatMetric(METRIC_KEYS.UTILIZATION, gpu, opts), {text: '68%', level: 'normal'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.TEMPERATURE, gpu, opts), {text: '86°C', level: 'critical'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.MEMORY, gpu, opts), {text: '12.0 / 16 GB', level: 'normal'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.POWER, gpu, opts), {text: '250W', level: 'normal'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.FAN, gpu, opts), {text: '60%', level: 'normal'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.TEMPERATURE, null, opts), {text: NA_TEXT, level: 'normal'});
+    assert.deepEqual(formatMetric(METRIC_KEYS.UTILIZATION, gpu, opts), {text: '68%', level: 'normal', ratio: 0.68});
+    assert.equal(formatMetric(METRIC_KEYS.TEMPERATURE, gpu, opts).text, '86°C');
+    assert.equal(formatMetric(METRIC_KEYS.TEMPERATURE, gpu, opts).level, 'critical');
+    assert.deepEqual(formatMetric(METRIC_KEYS.MEMORY, gpu, opts), {
+        text: '12.0 / 16 GB',
+        level: 'normal',
+        ratio: 0.75,
+    });
+    assert.equal(formatMetric(METRIC_KEYS.POWER, gpu, opts).text, '250W');
+    assert.equal(formatMetric(METRIC_KEYS.POWER, gpu, opts).level, 'normal');
+    assert.ok(Math.abs(formatMetric(METRIC_KEYS.POWER, gpu, opts).ratio - (249.8 / 320)) < 1e-6);
+    assert.deepEqual(formatMetric(METRIC_KEYS.FAN, gpu, opts), {text: '60%', level: 'normal', ratio: 0.6});
+    assert.deepEqual(formatMetric(METRIC_KEYS.TEMPERATURE, null, opts), {text: NA_TEXT, level: 'normal', ratio: null});
 });
 
-test('formatMetric applies muted green/orange/red levels across all 5 metrics when opted in', () => {
+test('formatMetric applies muted green/orange/red levels and bar ratios across all 5 metrics when opted in', () => {
     const gpu = {
         index: 0,
         name: 'RTX 4080',
         utilization: 25,
-        temperature: 62,
+        temperature: 60,
         memoryUsedMiB: 11469,
         memoryTotalMiB: 16384,
         fan: 85,
@@ -128,13 +145,15 @@ test('formatMetric applies muted green/orange/red levels across all 5 metrics wh
         usageCriticalPct: 80,
     };
 
-    assert.deepEqual(formatMetric(METRIC_KEYS.UTILIZATION, gpu, opts), {text: '25%', level: 'low'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.TEMPERATURE, gpu, opts), {text: '62°C', level: 'low'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.MEMORY, gpu, opts), {text: '11.2 / 16 GB', level: 'warning'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.POWER, gpu, opts), {text: '288W', level: 'critical'});
-    assert.deepEqual(formatMetric(METRIC_KEYS.FAN, gpu, opts), {text: '85%', level: 'critical'});
+    assert.deepEqual(formatMetric(METRIC_KEYS.UTILIZATION, gpu, opts), {text: '25%', level: 'low', ratio: 0.25});
+    assert.deepEqual(formatMetric(METRIC_KEYS.TEMPERATURE, gpu, opts), {text: '60°C', level: 'low', ratio: 0.5});
+    assert.equal(formatMetric(METRIC_KEYS.MEMORY, gpu, opts).text, '11.2 / 16 GB');
+    assert.equal(formatMetric(METRIC_KEYS.MEMORY, gpu, opts).level, 'warning');
+    assert.ok(Math.abs(formatMetric(METRIC_KEYS.MEMORY, gpu, opts).ratio - (11469 / 16384)) < 1e-6);
+    assert.deepEqual(formatMetric(METRIC_KEYS.POWER, gpu, opts), {text: '288W', level: 'critical', ratio: 0.9});
+    assert.deepEqual(formatMetric(METRIC_KEYS.FAN, gpu, opts), {text: '85%', level: 'critical', ratio: 0.85});
 
-    // Missing power.limit falls back cleanly to normal without error
+    // Missing power.limit falls back cleanly to normal and null ratio without error
     const noLimitGpu = {...gpu, powerLimit: null};
-    assert.deepEqual(formatMetric(METRIC_KEYS.POWER, noLimitGpu, opts), {text: '288W', level: 'normal'});
+    assert.deepEqual(formatMetric(METRIC_KEYS.POWER, noLimitGpu, opts), {text: '288W', level: 'normal', ratio: null});
 });

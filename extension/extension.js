@@ -13,6 +13,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {METRICS, SETTINGS} from './lib/constants.js';
+import {VerticalBarGauge} from './lib/barGauge.js';
 import {NA_TEXT, formatMetric} from './lib/formatter.js';
 import {GpuMonitor} from './lib/gpuMonitor.js';
 
@@ -140,6 +141,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             SETTINGS.OPTIMUS_POWER_CHECK,
         ];
         const layoutKeys = [
+            SETTINGS.PANEL_DISPLAY_STYLE,
             SETTINGS.SHOW_ICONS,
             SETTINGS.ITEM_SPACING,
             SETTINGS.VISIBLE_METRICS,
@@ -251,13 +253,21 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         this._renderMenu();
     }
 
-    _rebuildPanelMetrics(gpuCount, visibleMetrics, showIcons, spacingPx) {
-        this._metricsBox.destroy_all_children();
+    _clearPanelMetrics() {
+        for (const widget of this._panelMetricWidgets)
+            widget.gauge?.destroy();
         this._panelMetricWidgets = [];
+        this._metricsBox?.destroy_all_children();
+    }
+
+    _rebuildPanelMetrics(gpuCount, visibleMetrics, showIcons, spacingPx, displayStyle) {
+        this._clearPanelMetrics();
 
         const visibleDefs = METRICS.filter(metric => visibleMetrics.has(metric.key));
         const showGpuPrefix = gpuCount > 1;
         const itemStyle = spacingPx > 0 ? `margin-right: ${spacingPx}px;` : '';
+        const showBar = displayStyle === 'bars' || displayStyle === 'bars-and-numbers';
+        const showLabel = displayStyle !== 'bars';
 
         for (let gpuIdx = 0; gpuIdx < gpuCount; gpuIdx++) {
             if (showGpuPrefix && visibleDefs.length > 0) {
@@ -288,17 +298,28 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
                     container.add_child(icon);
                 }
 
-                const label = new St.Label({
-                    text: NA_TEXT,
-                    style_class: 'nvidia-gpu-stats-value',
-                    y_align: Clutter.ActorAlign.CENTER,
-                });
-                container.add_child(label);
+                let gauge = null;
+                if (showBar) {
+                    gauge = new VerticalBarGauge();
+                    container.add_child(gauge.widget);
+                }
+
+                let label = null;
+                if (showLabel) {
+                    label = new St.Label({
+                        text: NA_TEXT,
+                        style_class: 'nvidia-gpu-stats-value',
+                        y_align: Clutter.ActorAlign.CENTER,
+                    });
+                    container.add_child(label);
+                }
+
                 this._metricsBox.add_child(container);
 
                 this._panelMetricWidgets.push({
                     gpuIdx,
                     metricKey: def.key,
+                    gauge,
                     label,
                 });
             }
@@ -309,6 +330,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         const visibleMetrics = this._getVisibleMetricSet();
         const showIcons = this._settings.get_boolean(SETTINGS.SHOW_ICONS);
         const spacingPx = this._settings.get_int(SETTINGS.ITEM_SPACING);
+        const displayStyle = this._settings.get_string(SETTINGS.PANEL_DISPLAY_STYLE);
         const suspendedBehavior = this._settings.get_string(SETTINGS.SUSPENDED_BEHAVIOR);
         const {state, gpus} = this._snapshot;
 
@@ -357,10 +379,17 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             [...visibleMetrics].sort().join(','),
             showIcons ? '1' : '0',
             spacingPx,
+            displayStyle,
         ].join('|');
 
         if (signature !== this._lastPanelSignature) {
-            this._rebuildPanelMetrics(effectiveGpuCount, visibleMetrics, showIcons, spacingPx);
+            this._rebuildPanelMetrics(
+                effectiveGpuCount,
+                visibleMetrics,
+                showIcons,
+                spacingPx,
+                displayStyle
+            );
             this._lastPanelSignature = signature;
         }
 
@@ -371,15 +400,21 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         const formatOptions = this._getFormatOptions();
         for (const widget of this._panelMetricWidgets) {
             if (state === 'error') {
-                widget.label.text = NA_TEXT;
-                applyLevelStyle(widget.label, 'normal');
+                if (widget.label) {
+                    widget.label.text = NA_TEXT;
+                    applyLevelStyle(widget.label, 'normal');
+                }
+                widget.gauge?.update(null, 'normal');
                 continue;
             }
 
             const gpu = gpus[widget.gpuIdx] ?? null;
             const formatted = formatMetric(widget.metricKey, gpu, formatOptions);
-            widget.label.text = formatted.text;
-            applyLevelStyle(widget.label, formatted.level);
+            if (widget.label) {
+                widget.label.text = formatted.text;
+                applyLevelStyle(widget.label, formatted.level);
+            }
+            widget.gauge?.update(formatted.ratio, formatted.level);
         }
     }
 
@@ -534,8 +569,8 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         this._menuActionSignals = [];
 
         this._clearMenuSection();
+        this._clearPanelMetrics();
 
-        this._panelMetricWidgets = [];
         this._iconCache.clear();
         this._settings = null;
         this._openPreferences = null;

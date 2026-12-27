@@ -11,6 +11,7 @@ Inspired by [NVIDIA GPU Stats Tool](https://github.com/ethanwharris/gnome-nvidia
 - **Optimus / Hybrid Laptop D3cold Protection:** Checks `/sys/bus/pci/devices/<slot>/power/runtime_status` asynchronously before spawning `nvidia-smi`. When the discrete GPU is `suspended`, polling is skipped so your laptop battery isn't drained by waking the dGPU.
 - **VRAM in GB or %:** Defaults to human-readable gigabytes (e.g., `11.2 / 16 GB`), with options for `GB (Used)` and `%`—ideal for local AI models, rendering, and gaming.
 - **Power Draw, Temperature Alerts & Opt-In Usage Color Coding:** Displays live wattage (e.g., `185W`) with configurable temperature alert thresholds (default `75°C` / `85°C`), plus an optional muted green / orange / red color scale across GPU %, VRAM, Fan %, Power (% of TDP), and Temperature.
+- **Astra-Style Vertical Bars (Optional):** Switch the top bar between **Numbers only (Bars off)**, **Vertical Bars (Astra-style)**, or **Vertical Bars + Numbers** in Preferences—rendered natively with HiDPI Cairo gauges.
 - **Graceful Driver-Update Handling:** Clears live metrics to `N/A` if `nvidia-smi` fails (for example, after a driver update before rebooting) instead of freezing stale readings on screen.
 - **Modern Libadwaita Preferences & Quick Dropdown Toggles:** Pin or unpin any metric directly from the top-bar dropdown or customize polling, layout, formatting, thresholds, and Optimus behavior in Preferences.
 - **Multi-GPU Ready:** Parses `nvidia-smi` row-by-row for single- and multi-GPU machines.

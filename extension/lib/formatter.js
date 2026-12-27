@@ -117,6 +117,37 @@ function ratioPercent(value, total) {
 }
 
 /**
+ * Clamp a finite ratio into [0, 1], returning null for invalid inputs.
+ *
+ * @param {number|null|undefined} value
+ * @returns {number|null}
+ */
+function clamp01(value) {
+    if (typeof value !== 'number' || !Number.isFinite(value))
+        return null;
+
+    return Math.max(0, Math.min(1, value));
+}
+
+const TEMP_BAR_FLOOR_C = 25;
+
+/**
+ * Normalize GPU temperature (°C) into a 0..1 bar gauge fill ratio between ambient floor
+ * and critical threshold + 10°C headroom.
+ *
+ * @param {number|null|undefined} celsius
+ * @param {number} [criticalC]
+ * @returns {number|null}
+ */
+export function getTemperatureRatio(celsius, criticalC = 85) {
+    if (typeof celsius !== 'number' || !Number.isFinite(celsius))
+        return null;
+
+    const ceiling = Math.max(criticalC + 10, TEMP_BAR_FLOOR_C + 20);
+    return clamp01((celsius - TEMP_BAR_FLOOR_C) / (ceiling - TEMP_BAR_FLOOR_C));
+}
+
+/**
  * Format a GiB total cleanly (e.g. 16.0 -> "16", 15.6 -> "15.6").
  *
  * @param {number} gib
@@ -170,7 +201,7 @@ export function formatPower(watts) {
 }
 
 /**
- * Format any supported metric for display along with its alert/usage color level.
+ * Format any supported metric for display along with its alert/usage color level and 0..1 bar ratio.
  *
  * @param {string} metricKey
  * @param {object|null} gpu
@@ -184,11 +215,11 @@ export function formatPower(watts) {
  *   usageWarningPct?: number,
  *   usageCriticalPct?: number,
  * }} options
- * @returns {{text: string, level: 'normal'|'low'|'warning'|'critical'}}
+ * @returns {{text: string, level: 'normal'|'low'|'warning'|'critical', ratio: number|null}}
  */
 export function formatMetric(metricKey, gpu, options = {}) {
     if (!gpu)
-        return {text: NA_TEXT, level: 'normal'};
+        return {text: NA_TEXT, level: 'normal', ratio: null};
 
     const usageOpts = {
         enabled: options.usageColorEnabled,
@@ -201,6 +232,9 @@ export function formatMetric(metricKey, gpu, options = {}) {
         return {
             text: formatPercent(gpu.utilization),
             level: getUsageLevel(gpu.utilization, usageOpts),
+            ratio: gpu.utilization !== null && gpu.utilization !== undefined
+                ? clamp01(gpu.utilization / 100)
+                : null,
         };
     case METRIC_KEYS.TEMPERATURE:
         return {
@@ -211,23 +245,33 @@ export function formatMetric(metricKey, gpu, options = {}) {
                 criticalC: options.tempCriticalC,
                 colorLow: Boolean(options.usageColorEnabled),
             }),
+            ratio: getTemperatureRatio(gpu.temperature, options.tempCriticalC),
         };
-    case METRIC_KEYS.MEMORY:
+    case METRIC_KEYS.MEMORY: {
+        const pct = ratioPercent(gpu.memoryUsedMiB, gpu.memoryTotalMiB);
         return {
             text: formatVram(gpu.memoryUsedMiB, gpu.memoryTotalMiB, options.vramFormat),
-            level: getUsageLevel(ratioPercent(gpu.memoryUsedMiB, gpu.memoryTotalMiB), usageOpts),
+            level: getUsageLevel(pct, usageOpts),
+            ratio: pct !== null ? clamp01(pct / 100) : null,
         };
-    case METRIC_KEYS.POWER:
+    }
+    case METRIC_KEYS.POWER: {
+        const pct = ratioPercent(gpu.power, gpu.powerLimit);
         return {
             text: formatPower(gpu.power),
-            level: getUsageLevel(ratioPercent(gpu.power, gpu.powerLimit), usageOpts),
+            level: getUsageLevel(pct, usageOpts),
+            ratio: pct !== null ? clamp01(pct / 100) : null,
         };
+    }
     case METRIC_KEYS.FAN:
         return {
             text: formatPercent(gpu.fan),
             level: getUsageLevel(gpu.fan, usageOpts),
+            ratio: gpu.fan !== null && gpu.fan !== undefined
+                ? clamp01(gpu.fan / 100)
+                : null,
         };
     default:
-        return {text: NA_TEXT, level: 'normal'};
+        return {text: NA_TEXT, level: 'normal', ratio: null};
     }
 }

@@ -4,6 +4,7 @@
 export const SETTINGS = Object.freeze({
     REFRESH_INTERVAL: 'refresh-interval',
     PANEL_POSITION: 'panel-position',
+    PANEL_DISPLAY_STYLE: 'panel-display-style',
     SHOW_ICONS: 'show-icons',
     ITEM_SPACING: 'item-spacing',
     VISIBLE_METRICS: 'visible-metrics',
@@ -59,6 +60,12 @@ export const PANEL_POSITIONS = Object.freeze([
     Object.freeze({value: 'left', label: 'Left'}),
     Object.freeze({value: 'center', label: 'Center'}),
     Object.freeze({value: 'right', label: 'Right'}),
+]);
+
+export const PANEL_DISPLAY_STYLES = Object.freeze([
+    Object.freeze({value: 'numbers', label: 'Numbers only (Bars off)'}),
+    Object.freeze({value: 'bars', label: 'Vertical Bars (Astra-style)'}),
+    Object.freeze({value: 'bars-and-numbers', label: 'Vertical Bars + Numbers'}),
 ]);
 
 export const VRAM_FORMATS = Object.freeze([

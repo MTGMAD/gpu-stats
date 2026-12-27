@@ -9,6 +9,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 
 import {
     METRICS,
+    PANEL_DISPLAY_STYLES,
     PANEL_POSITIONS,
     SETTINGS,
     SUSPENDED_BEHAVIORS,
@@ -142,6 +143,15 @@ export default class NvidiaGpuStatsPreferences extends ExtensionPreferences {
             title: 'Panel Position',
             subtitle: 'Where the indicator appears in the GNOME top bar',
             options: PANEL_POSITIONS,
+            settingsSignals,
+        }));
+
+        panelGroup.add(createStringComboRow({
+            settings,
+            key: SETTINGS.PANEL_DISPLAY_STYLE,
+            title: 'Panel Display Style',
+            subtitle: 'Switch between numbers, Astra-style vertical bars, or both',
+            options: PANEL_DISPLAY_STYLES,
             settingsSignals,
         }));
 

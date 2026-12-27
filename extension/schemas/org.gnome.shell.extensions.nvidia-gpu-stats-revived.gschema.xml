@@ -24,6 +24,17 @@
       <description>Where to place the indicator in the GNOME top bar.</description>
     </key>
 
+    <key name="panel-display-style" type="s">
+      <choices>
+        <choice value="numbers"/>
+        <choice value="bars"/>
+        <choice value="bars-and-numbers"/>
+      </choices>
+      <default>'numbers'</default>
+      <summary>Panel Display Style</summary>
+      <description>Show numeric values only, Astra-style vertical bars, or both in the top bar.</description>
+    </key>
+
     <key name="show-icons" type="b">
       <default>true</default>
       <summary>Show Metric Icons</summary>
