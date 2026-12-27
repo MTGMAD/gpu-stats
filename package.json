@@ -1,0 +1,17 @@
+{
+  "name": "nvidia-gpu-stats-revived",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NVIDIA GPU Stats Revived — modern non-blocking GNOME Shell 45-51 extension",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/check-ego.js",
+    "validate-schema": "glib-compile-schemas --strict --dry-run extension/schemas",
+    "pack": "bash scripts/pack.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived */
+
+.nvidia-gpu-stats-panel-box {
+    spacing: 4px;
+}
+
+.nvidia-gpu-stats-metric {
+    spacing: 3px;
+}
+
+.nvidia-gpu-stats-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.nvidia-gpu-stats-gpu-prefix {
+    font-weight: 600;
+    opacity: 0.8;
+    margin-right: 2px;
+}
+
+.nvidia-gpu-stats-suspended {
+    opacity: 0.7;
+    font-style: italic;
+}
+
+.nvidia-gpu-stats-error {
+    opacity: 0.75;
+}
+
+.nvidia-gpu-stats-temp-warning {
+    color: #f6d32d;
+}
+
+.nvidia-gpu-stats-temp-critical {
+    color: #ff7b63;
+    font-weight: 700;
+}
+
+.nvidia-gpu-stats-menu-header {
+    font-weight: 700;
+    opacity: 0.85;
+}
+
+.nvidia-gpu-stats-menu-status {
+    font-size: 0.9em;
+    opacity: 0.75;
+}
+
+.nvidia-gpu-stats-menu-value {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.9;
+    margin-left: 12px;
+    margin-right: 10px;
+}

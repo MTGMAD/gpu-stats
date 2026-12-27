@@ -1,0 +1,585 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+import {METRIC_KEYS, METRICS, SETTINGS} from './lib/constants.js';
+import {NA_TEXT, formatMetric} from './lib/formatter.js';
+import {GpuMonitor} from './lib/gpuMonitor.js';
+
+const TEMP_WARNING_CLASS = 'nvidia-gpu-stats-temp-warning';
+const TEMP_CRITICAL_CLASS = 'nvidia-gpu-stats-temp-critical';
+
+/**
+ * Apply or clear temperature threshold CSS classes on a label.
+ *
+ * @param {St.Label} label
+ * @param {'normal'|'warning'|'critical'} level
+ */
+function applyLevelStyle(label, level) {
+    label.remove_style_class_name(TEMP_WARNING_CLASS);
+    label.remove_style_class_name(TEMP_CRITICAL_CLASS);
+
+    if (level === 'warning')
+        label.add_style_class_name(TEMP_WARNING_CLASS);
+    else if (level === 'critical')
+        label.add_style_class_name(TEMP_CRITICAL_CLASS);
+}
+
+const NvidiaStatsIndicator = GObject.registerClass(
+class NvidiaStatsIndicator extends PanelMenu.Button {
+    _init(settings, extensionPath, openPreferences) {
+        super._init(0.5, 'NVIDIA GPU Stats Revived');
+
+        this._settings = settings;
+        this._extensionPath = extensionPath;
+        this._openPreferences = openPreferences;
+        this._iconCache = new Map();
+        this._settingsSignalIds = [];
+        this._menuActionSignals = [];
+        this._metricToggleSignals = [];
+        this._timeoutId = 0;
+        this._syncingSwitches = false;
+        this._lastLoggedError = null;
+        this._lastPanelSignature = '';
+        this._lastMenuSignature = '';
+        this._panelMetricWidgets = [];
+        this._menuMetricWidgets = [];
+        this._lastKnownGpuCount = 0;
+
+        this._snapshot = {
+            state: 'loading',
+            gpus: [],
+            gpuCount: 0,
+            error: null,
+        };
+
+        this._monitor = new GpuMonitor();
+
+        this._buildPanelLayout();
+        this._buildBaseMenu();
+        this._connectSettings();
+        this._renderAll();
+        this._schedulePolling();
+        this._pollNow();
+    }
+
+    _getIcon(iconName) {
+        if (!this._iconCache.has(iconName)) {
+            const path = `${this._extensionPath}/icons/${iconName}.svg`;
+            this._iconCache.set(iconName, Gio.icon_new_for_string(path));
+        }
+        return this._iconCache.get(iconName);
+    }
+
+    _buildPanelLayout() {
+        this._panelBox = new St.BoxLayout({
+            style_class: 'panel-status-menu-box nvidia-gpu-stats-panel-box',
+        });
+
+        this._anchorIcon = new St.Icon({
+            gicon: this._getIcon('gpu-symbolic'),
+            style_class: 'system-status-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        this._statusLabel = new St.Label({
+            text: '',
+            style_class: 'nvidia-gpu-stats-value',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+
+        this._metricsBox = new St.BoxLayout({
+            style_class: 'panel-status-menu-box nvidia-gpu-stats-panel-box',
+            visible: false,
+        });
+
+        this._panelBox.add_child(this._anchorIcon);
+        this._panelBox.add_child(this._statusLabel);
+        this._panelBox.add_child(this._metricsBox);
+        this.add_child(this._panelBox);
+    }
+
+    _buildBaseMenu() {
+        this._gpuSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._gpuSection);
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this._refreshItem = new PopupMenu.PopupMenuItem('Refresh Now');
+        this._menuActionSignals.push({
+            obj: this._refreshItem,
+            id: this._refreshItem.connect('activate', () => this._pollNow()),
+        });
+        this.menu.addMenuItem(this._refreshItem);
+
+        this._prefsItem = new PopupMenu.PopupMenuItem('Preferences');
+        this._menuActionSignals.push({
+            obj: this._prefsItem,
+            id: this._prefsItem.connect('activate', () => this._openPreferences()),
+        });
+        this.menu.addMenuItem(this._prefsItem);
+    }
+
+    _connectSettings() {
+        const pollKeys = [
+            SETTINGS.REFRESH_INTERVAL,
+            SETTINGS.OPTIMUS_POWER_CHECK,
+        ];
+        const layoutKeys = [
+            SETTINGS.SHOW_ICONS,
+            SETTINGS.ITEM_SPACING,
+            SETTINGS.VISIBLE_METRICS,
+            SETTINGS.VRAM_FORMAT,
+            SETTINGS.TEMP_UNIT,
+            SETTINGS.TEMP_COLOR_ENABLED,
+            SETTINGS.TEMP_WARNING,
+            SETTINGS.TEMP_CRITICAL,
+            SETTINGS.SUSPENDED_BEHAVIOR,
+        ];
+
+        for (const key of pollKeys) {
+            const id = this._settings.connect(`changed::${key}`, () => {
+                this._schedulePolling();
+                this._pollNow();
+            });
+            this._settingsSignalIds.push(id);
+        }
+
+        for (const key of layoutKeys) {
+            const id = this._settings.connect(`changed::${key}`, () => {
+                this._renderAll();
+            });
+            this._settingsSignalIds.push(id);
+        }
+    }
+
+    _getFormatOptions() {
+        return {
+            vramFormat: this._settings.get_string(SETTINGS.VRAM_FORMAT),
+            tempUnit: this._settings.get_string(SETTINGS.TEMP_UNIT),
+            tempColorEnabled: this._settings.get_boolean(SETTINGS.TEMP_COLOR_ENABLED),
+            tempWarningC: this._settings.get_int(SETTINGS.TEMP_WARNING),
+            tempCriticalC: this._settings.get_int(SETTINGS.TEMP_CRITICAL),
+        };
+    }
+
+    _getVisibleMetricSet() {
+        return new Set(this._settings.get_strv(SETTINGS.VISIBLE_METRICS));
+    }
+
+    _toggleMetricVisibility(metricKey, enabled) {
+        const current = new Set(this._settings.get_strv(SETTINGS.VISIBLE_METRICS));
+        if (enabled)
+            current.add(metricKey);
+        else
+            current.delete(metricKey);
+
+        const ordered = METRICS
+            .map(metric => metric.key)
+            .filter(key => current.has(key));
+
+        this._settings.set_strv(SETTINGS.VISIBLE_METRICS, ordered);
+    }
+
+    _schedulePolling() {
+        this._removeTimeout();
+
+        const interval = Math.max(1, this._settings.get_int(SETTINGS.REFRESH_INTERVAL));
+        this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, interval, () => {
+            this._pollNow();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _removeTimeout() {
+        if (this._timeoutId > 0) {
+            GLib.source_remove(this._timeoutId);
+            this._timeoutId = 0;
+        }
+    }
+
+    _pollNow() {
+        if (!this._monitor)
+            return;
+
+        const optimusPowerCheck = this._settings.get_boolean(SETTINGS.OPTIMUS_POWER_CHECK);
+        this._monitor.poll({optimusPowerCheck}).then(result => {
+            if (!result || !this._monitor)
+                return;
+
+            if (result.state === 'error') {
+                if (result.error && result.error !== this._lastLoggedError) {
+                    console.warn(`[NVIDIA GPU Stats Revived] ${result.error}`);
+                    this._lastLoggedError = result.error;
+                }
+            } else {
+                this._lastLoggedError = null;
+            }
+
+            if (result.state === 'ok' && result.gpus.length > 0)
+                this._lastKnownGpuCount = result.gpus.length;
+
+            this._snapshot = result;
+            this._renderAll();
+        }).catch(err => {
+            console.error('[NVIDIA GPU Stats Revived] Unexpected poll error:', err);
+        });
+    }
+
+    _renderAll() {
+        this._renderPanel();
+        this._renderMenu();
+    }
+
+    _rebuildPanelMetrics(gpuCount, visibleMetrics, showIcons, spacingPx) {
+        this._metricsBox.destroy_all_children();
+        this._panelMetricWidgets = [];
+
+        const visibleDefs = METRICS.filter(metric => visibleMetrics.has(metric.key));
+        const showGpuPrefix = gpuCount > 1;
+        const itemStyle = spacingPx > 0 ? `margin-right: ${spacingPx}px;` : '';
+
+        for (let gpuIdx = 0; gpuIdx < gpuCount; gpuIdx++) {
+            if (showGpuPrefix && visibleDefs.length > 0) {
+                const prefix = new St.Label({
+                    text: `${gpuIdx}:`,
+                    style_class: 'nvidia-gpu-stats-gpu-prefix',
+                    y_align: Clutter.ActorAlign.CENTER,
+                });
+                this._metricsBox.add_child(prefix);
+            }
+
+            for (let mIdx = 0; mIdx < visibleDefs.length; mIdx++) {
+                const def = visibleDefs[mIdx];
+                const isLast = gpuIdx === gpuCount - 1 && mIdx === visibleDefs.length - 1;
+                const container = new St.BoxLayout({
+                    style_class: 'nvidia-gpu-stats-metric',
+                });
+
+                if (!isLast && itemStyle)
+                    container.set_style(itemStyle);
+
+                if (showIcons) {
+                    const icon = new St.Icon({
+                        gicon: this._getIcon(def.icon),
+                        style_class: 'system-status-icon',
+                        y_align: Clutter.ActorAlign.CENTER,
+                    });
+                    container.add_child(icon);
+                }
+
+                const label = new St.Label({
+                    text: NA_TEXT,
+                    style_class: 'nvidia-gpu-stats-value',
+                    y_align: Clutter.ActorAlign.CENTER,
+                });
+                container.add_child(label);
+                this._metricsBox.add_child(container);
+
+                this._panelMetricWidgets.push({
+                    gpuIdx,
+                    metricKey: def.key,
+                    label,
+                });
+            }
+        }
+    }
+
+    _renderPanel() {
+        const visibleMetrics = this._getVisibleMetricSet();
+        const showIcons = this._settings.get_boolean(SETTINGS.SHOW_ICONS);
+        const spacingPx = this._settings.get_int(SETTINGS.ITEM_SPACING);
+        const suspendedBehavior = this._settings.get_string(SETTINGS.SUSPENDED_BEHAVIOR);
+        const {state, gpus} = this._snapshot;
+
+        this._statusLabel.remove_style_class_name('nvidia-gpu-stats-suspended');
+        this._statusLabel.remove_style_class_name('nvidia-gpu-stats-error');
+
+        if (state === 'loading') {
+            this._anchorIcon.visible = true;
+            this._statusLabel.visible = false;
+            this._metricsBox.visible = false;
+            return;
+        }
+
+        if (state === 'suspended') {
+            this._anchorIcon.visible = true;
+            this._metricsBox.visible = false;
+            if (suspendedBehavior === 'show-suspended') {
+                this._statusLabel.text = 'Suspended';
+                this._statusLabel.add_style_class_name('nvidia-gpu-stats-suspended');
+                this._statusLabel.visible = true;
+            } else {
+                this._statusLabel.visible = false;
+            }
+            return;
+        }
+
+        const effectiveGpuCount = state === 'ok'
+            ? gpus.length
+            : Math.max(this._lastKnownGpuCount, 0);
+
+        if (visibleMetrics.size === 0 || effectiveGpuCount === 0) {
+            this._anchorIcon.visible = true;
+            this._metricsBox.visible = false;
+            if (state === 'error') {
+                this._statusLabel.text = NA_TEXT;
+                this._statusLabel.add_style_class_name('nvidia-gpu-stats-error');
+                this._statusLabel.visible = true;
+            } else {
+                this._statusLabel.visible = false;
+            }
+            return;
+        }
+
+        const signature = [
+            effectiveGpuCount,
+            [...visibleMetrics].sort().join(','),
+            showIcons ? '1' : '0',
+            spacingPx,
+        ].join('|');
+
+        if (signature !== this._lastPanelSignature) {
+            this._rebuildPanelMetrics(effectiveGpuCount, visibleMetrics, showIcons, spacingPx);
+            this._lastPanelSignature = signature;
+        }
+
+        this._anchorIcon.visible = false;
+        this._statusLabel.visible = false;
+        this._metricsBox.visible = true;
+
+        const formatOptions = this._getFormatOptions();
+        for (const widget of this._panelMetricWidgets) {
+            if (state === 'error') {
+                widget.label.text = NA_TEXT;
+                applyLevelStyle(widget.label, 'normal');
+                continue;
+            }
+
+            const gpu = gpus[widget.gpuIdx] ?? null;
+            const formatted = formatMetric(widget.metricKey, gpu, formatOptions);
+            widget.label.text = formatted.text;
+            applyLevelStyle(
+                widget.label,
+                widget.metricKey === METRIC_KEYS.TEMPERATURE ? formatted.level : 'normal'
+            );
+        }
+    }
+
+    _clearMenuSection() {
+        for (const {obj, id} of this._metricToggleSignals)
+            obj.disconnect(id);
+        this._metricToggleSignals = [];
+        this._menuMetricWidgets = [];
+        this._gpuSection.removeAll();
+    }
+
+    _addMetricSwitchRows(gpuIdx, visibleMetrics) {
+        for (const def of METRICS) {
+            const item = new PopupMenu.PopupSwitchMenuItem(def.label, visibleMetrics.has(def.key));
+
+            const icon = new St.Icon({
+                gicon: this._getIcon(def.icon),
+                style_class: 'popup-menu-icon',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            item.insert_child_at_index(icon, 1);
+
+            const valueLabel = new St.Label({
+                text: NA_TEXT,
+                style_class: 'nvidia-gpu-stats-menu-value',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            item.insert_child_at_index(valueLabel, item.get_n_children() - 1);
+
+            const id = item.connect('toggled', (_menuItem, state) => {
+                if (this._syncingSwitches)
+                    return;
+                this._toggleMetricVisibility(def.key, state);
+            });
+            this._metricToggleSignals.push({obj: item, id});
+
+            this._gpuSection.addMenuItem(item);
+            this._menuMetricWidgets.push({
+                gpuIdx,
+                metricKey: def.key,
+                item,
+                valueLabel,
+            });
+        }
+    }
+
+    _addHeaderItem(text, styleClass = 'nvidia-gpu-stats-menu-header') {
+        const header = new PopupMenu.PopupMenuItem(text, {
+            reactive: false,
+            can_focus: false,
+        });
+        header.label.add_style_class_name(styleClass);
+        this._gpuSection.addMenuItem(header);
+    }
+
+    _rebuildMenu(visibleMetrics) {
+        this._clearMenuSection();
+
+        const {state, gpus, gpuCount, error} = this._snapshot;
+
+        if (state === 'loading') {
+            this._addHeaderItem('NVIDIA GPU — Loading…');
+            this._addMetricSwitchRows(0, visibleMetrics);
+            return;
+        }
+
+        if (state === 'suspended') {
+            const title = gpuCount > 1
+                ? `${gpuCount} NVIDIA GPUs — Suspended (D3cold)`
+                : 'NVIDIA GPU — Suspended (D3cold)';
+            this._addHeaderItem(title);
+            this._addHeaderItem(
+                'Skipping nvidia-smi while GPU sleeps',
+                'nvidia-gpu-stats-menu-status'
+            );
+            this._addMetricSwitchRows(0, visibleMetrics);
+            return;
+        }
+
+        if (state === 'error') {
+            this._addHeaderItem('NVIDIA GPU — Unavailable');
+            const detail = error
+                ? `nvidia-smi error: ${error.slice(0, 72)}`
+                : 'nvidia-smi unavailable — showing N/A';
+            this._addHeaderItem(detail, 'nvidia-gpu-stats-menu-status');
+            this._addMetricSwitchRows(0, visibleMetrics);
+            return;
+        }
+
+        for (let i = 0; i < gpus.length; i++) {
+            if (i > 0)
+                this._gpuSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+            const gpu = gpus[i];
+            const title = gpus.length > 1
+                ? `GPU ${gpu.index} — ${gpu.name}`
+                : gpu.name;
+            this._addHeaderItem(title);
+            this._addMetricSwitchRows(i, visibleMetrics);
+        }
+    }
+
+    _renderMenu() {
+        const visibleMetrics = this._getVisibleMetricSet();
+        const {state, gpus, gpuCount, error} = this._snapshot;
+        const gpuNames = gpus.map(g => `${g.index}:${g.name}`).join(',');
+        const signature = `${state}|${gpuCount}|${gpuNames}|${error ?? ''}`;
+
+        if (signature !== this._lastMenuSignature) {
+            this._rebuildMenu(visibleMetrics);
+            this._lastMenuSignature = signature;
+        }
+
+        const formatOptions = this._getFormatOptions();
+        this._syncingSwitches = true;
+        try {
+            for (const entry of this._menuMetricWidgets) {
+                entry.item.setToggleState(visibleMetrics.has(entry.metricKey));
+
+                if (state === 'suspended') {
+                    entry.valueLabel.text = 'Suspended';
+                    applyLevelStyle(entry.valueLabel, 'normal');
+                } else if (state !== 'ok') {
+                    entry.valueLabel.text = NA_TEXT;
+                    applyLevelStyle(entry.valueLabel, 'normal');
+                } else {
+                    const gpu = gpus[entry.gpuIdx] ?? null;
+                    const formatted = formatMetric(entry.metricKey, gpu, formatOptions);
+                    entry.valueLabel.text = formatted.text;
+                    applyLevelStyle(
+                        entry.valueLabel,
+                        entry.metricKey === METRIC_KEYS.TEMPERATURE ? formatted.level : 'normal'
+                    );
+                }
+            }
+        } finally {
+            this._syncingSwitches = false;
+        }
+    }
+
+    destroy() {
+        this._removeTimeout();
+
+        if (this._monitor) {
+            this._monitor.destroy();
+            this._monitor = null;
+        }
+
+        for (const id of this._settingsSignalIds)
+            this._settings.disconnect(id);
+        this._settingsSignalIds = [];
+
+        for (const {obj, id} of this._menuActionSignals)
+            obj.disconnect(id);
+        this._menuActionSignals = [];
+
+        this._clearMenuSection();
+
+        this._panelMetricWidgets = [];
+        this._iconCache.clear();
+        this._settings = null;
+        this._openPreferences = null;
+
+        super.destroy();
+    }
+});
+
+export default class NvidiaGpuStatsExtension extends Extension {
+    enable() {
+        this._settings = this.getSettings();
+        this._indicator = null;
+        this._positionSignalId = this._settings.connect(
+            `changed::${SETTINGS.PANEL_POSITION}`,
+            () => this._mountIndicator()
+        );
+
+        this._mountIndicator();
+    }
+
+    _mountIndicator() {
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+        }
+
+        const position = this._settings.get_string(SETTINGS.PANEL_POSITION);
+        const index = position === 'right' ? 0 : -1;
+
+        this._indicator = new NvidiaStatsIndicator(
+            this._settings,
+            this.path,
+            () => this.openPreferences()
+        );
+        Main.panel.addToStatusArea(this.uuid, this._indicator, index, position);
+    }
+
+    disable() {
+        if (this._positionSignalId) {
+            this._settings?.disconnect(this._positionSignalId);
+            this._positionSignalId = 0;
+        }
+
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+        }
+
+        this._settings = null;
+    }
+}

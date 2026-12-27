@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived -->
+<schemalist>
+  <schema
+      id="org.gnome.shell.extensions.nvidia-gpu-stats-revived"
+      path="/org/gnome/shell/extensions/nvidia-gpu-stats-revived/">
+
+    <key name="refresh-interval" type="i">
+      <default>2</default>
+      <range min="1" max="30"/>
+      <summary>Refresh Interval (seconds)</summary>
+      <description>How often to poll NVIDIA GPU metrics in seconds.</description>
+    </key>
+
+    <key name="panel-position" type="s">
+      <choices>
+        <choice value="left"/>
+        <choice value="center"/>
+        <choice value="right"/>
+      </choices>
+      <default>'right'</default>
+      <summary>Panel Position</summary>
+      <description>Where to place the indicator in the GNOME top bar.</description>
+    </key>
+
+    <key name="show-icons" type="b">
+      <default>true</default>
+      <summary>Show Metric Icons</summary>
+      <description>Display symbolic icons next to metric values in the top bar.</description>
+    </key>
+
+    <key name="item-spacing" type="i">
+      <default>6</default>
+      <range min="0" max="24"/>
+      <summary>Item Spacing (px)</summary>
+      <description>Horizontal spacing between metrics in the top bar.</description>
+    </key>
+
+    <key name="visible-metrics" type="as">
+      <default>['utilization', 'temperature', 'memory']</default>
+      <summary>Visible Panel Metrics</summary>
+      <description>List of GPU metric keys pinned to the GNOME top bar.</description>
+    </key>
+
+    <key name="vram-format" type="s">
+      <choices>
+        <choice value="gb-used-total"/>
+        <choice value="gb-used"/>
+        <choice value="percent"/>
+      </choices>
+      <default>'gb-used-total'</default>
+      <summary>VRAM Display Format</summary>
+      <description>How to format GPU memory usage in the top bar and menu.</description>
+    </key>
+
+    <key name="temperature-unit" type="s">
+      <choices>
+        <choice value="celsius"/>
+        <choice value="fahrenheit"/>
+      </choices>
+      <default>'celsius'</default>
+      <summary>Temperature Unit</summary>
+      <description>Display GPU temperature in Celsius or Fahrenheit.</description>
+    </key>
+
+    <key name="temp-color-enabled" type="b">
+      <default>true</default>
+      <summary>Temperature Color Thresholds</summary>
+      <description>Tint temperature text yellow/red when crossing configured thresholds.</description>
+    </key>
+
+    <key name="temp-warning-threshold" type="i">
+      <default>75</default>
+      <range min="30" max="110"/>
+      <summary>Warning Temperature Threshold (°C)</summary>
+      <description>GPU temperature in Celsius at which the warning color is applied.</description>
+    </key>
+
+    <key name="temp-critical-threshold" type="i">
+      <default>85</default>
+      <range min="40" max="120"/>
+      <summary>Critical Temperature Threshold (°C)</summary>
+      <description>GPU temperature in Celsius at which the critical color is applied.</description>
+    </key>
+
+    <key name="optimus-power-check" type="b">
+      <default>true</default>
+      <summary>Optimus / D3cold Sleep Protection</summary>
+      <description>Check PCI runtime_status before running nvidia-smi to avoid waking a suspended dGPU.</description>
+    </key>
+
+    <key name="suspended-behavior" type="s">
+      <choices>
+        <choice value="show-suspended"/>
+        <choice value="hide-metrics"/>
+      </choices>
+      <default>'show-suspended'</default>
+      <summary>Suspended GPU Display Mode</summary>
+      <description>Whether to show a Suspended label or hide metrics while the dGPU is sleeping.</description>
+    </key>
+
+  </schema>
+</schemalist>

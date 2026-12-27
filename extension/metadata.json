@@ -1,0 +1,16 @@
+{
+  "uuid": "nvidia-gpu-stats-revived@mtgmad.github.io",
+  "name": "NVIDIA GPU Stats Revived",
+  "description": "Lightweight, non-blocking NVIDIA GPU monitor for the GNOME top bar. Uses single-call async nvidia-smi polling with Optimus D3cold sleep protection, VRAM in GB, wattage, and temperature warning thresholds.",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.nvidia-gpu-stats-revived",
+  "url": "https://github.com/MTGMAD/nvidia-gpu-stats-revived"
+}
