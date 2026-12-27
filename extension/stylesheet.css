@@ -1,64 +1,76 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived */
+/* Copyright (C) 2026 Contributors to GPU Stats */
 
-.nvidia-gpu-stats-panel-box {
+.gpu-stats-panel-box {
     spacing: 4px;
 }
 
-.nvidia-gpu-stats-metric {
+.gpu-stats-metric {
     spacing: 3px;
 }
 
-.nvidia-gpu-stats-bar {
+.gpu-stats-bar {
     width: 9px;
     height: 18px;
 }
 
-.nvidia-gpu-stats-value {
+.gpu-stats-value {
     font-variant-numeric: tabular-nums;
 }
 
-.nvidia-gpu-stats-gpu-prefix {
+.gpu-stats-gpu-prefix {
     font-weight: 600;
     opacity: 0.8;
     margin-right: 2px;
 }
 
-.nvidia-gpu-stats-suspended {
+.gpu-stats-suspended {
     opacity: 0.7;
     font-style: italic;
 }
 
-.nvidia-gpu-stats-error {
+.gpu-stats-error {
     opacity: 0.75;
 }
 
-.nvidia-gpu-stats-level-low {
+.gpu-stats-level-low {
     color: #81c995;
 }
 
-.nvidia-gpu-stats-level-warning {
+.gpu-stats-level-warning {
     color: #e6a96b;
 }
 
-.nvidia-gpu-stats-level-critical {
+.gpu-stats-level-critical {
     color: #e67c73;
     font-weight: 700;
 }
 
-.nvidia-gpu-stats-menu-header {
+.gpu-stats-menu-header {
     font-weight: 700;
-    opacity: 0.85;
+    opacity: 0.9;
 }
 
-.nvidia-gpu-stats-menu-status {
+.gpu-stats-menu-meta {
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+}
+
+.gpu-stats-menu-status {
     font-size: 0.9em;
     opacity: 0.75;
 }
 
-.nvidia-gpu-stats-menu-value {
+.gpu-stats-menu-value {
     font-variant-numeric: tabular-nums;
     opacity: 0.9;
     margin-left: 12px;
     margin-right: 10px;
+}
+
+.gpu-stats-process-mem {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+    margin-left: 16px;
 }

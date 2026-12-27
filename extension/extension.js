@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -14,12 +14,17 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {METRICS, SETTINGS} from './lib/constants.js';
 import {VerticalBarGauge} from './lib/barGauge.js';
-import {NA_TEXT, formatMetric} from './lib/formatter.js';
+import {
+    NA_TEXT,
+    formatGpuSubtitle,
+    formatMetric,
+    formatProcessMemory,
+} from './lib/formatter.js';
 import {GpuMonitor} from './lib/gpuMonitor.js';
 
-const LEVEL_LOW_CLASS = 'nvidia-gpu-stats-level-low';
-const LEVEL_WARNING_CLASS = 'nvidia-gpu-stats-level-warning';
-const LEVEL_CRITICAL_CLASS = 'nvidia-gpu-stats-level-critical';
+const LEVEL_LOW_CLASS = 'gpu-stats-level-low';
+const LEVEL_WARNING_CLASS = 'gpu-stats-level-warning';
+const LEVEL_CRITICAL_CLASS = 'gpu-stats-level-critical';
 
 /**
  * Apply or clear usage/threshold color CSS classes on a metric label.
@@ -40,10 +45,10 @@ function applyLevelStyle(label, level) {
         label.add_style_class_name(LEVEL_CRITICAL_CLASS);
 }
 
-const NvidiaStatsIndicator = GObject.registerClass(
-class NvidiaStatsIndicator extends PanelMenu.Button {
+const GpuStatsIndicator = GObject.registerClass(
+class GpuStatsIndicator extends PanelMenu.Button {
     _init(settings, extensionPath, openPreferences) {
-        super._init(0.5, 'NVIDIA GPU Stats Revived');
+        super._init(0.5, 'GPU Stats');
 
         this._settings = settings;
         this._extensionPath = extensionPath;
@@ -52,6 +57,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         this._settingsSignalIds = [];
         this._menuActionSignals = [];
         this._metricToggleSignals = [];
+        this._menuOpenSignalId = 0;
         this._timeoutId = 0;
         this._syncingSwitches = false;
         this._lastLoggedError = null;
@@ -59,6 +65,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         this._lastMenuSignature = '';
         this._panelMetricWidgets = [];
         this._menuMetricWidgets = [];
+        this._menuSubtitleLabels = [];
         this._lastKnownGpuCount = 0;
 
         this._snapshot = {
@@ -66,6 +73,11 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             gpus: [],
             gpuCount: 0,
             error: null,
+        };
+
+        this._processState = {
+            status: 'idle',
+            processes: [],
         };
 
         this._monitor = new GpuMonitor();
@@ -88,7 +100,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
 
     _buildPanelLayout() {
         this._panelBox = new St.BoxLayout({
-            style_class: 'panel-status-menu-box nvidia-gpu-stats-panel-box',
+            style_class: 'panel-status-menu-box gpu-stats-panel-box',
         });
 
         this._anchorIcon = new St.Icon({
@@ -99,13 +111,13 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
 
         this._statusLabel = new St.Label({
             text: '',
-            style_class: 'nvidia-gpu-stats-value',
+            style_class: 'gpu-stats-value',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
 
         this._metricsBox = new St.BoxLayout({
-            style_class: 'panel-status-menu-box nvidia-gpu-stats-panel-box',
+            style_class: 'panel-status-menu-box gpu-stats-panel-box',
             visible: false,
         });
 
@@ -118,12 +130,24 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
     _buildBaseMenu() {
         this._gpuSection = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._gpuSection);
+
+        this._processSeparator = new PopupMenu.PopupSeparatorMenuItem();
+        this._processSeparator.visible = false;
+        this.menu.addMenuItem(this._processSeparator);
+
+        this._processSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._processSection);
+
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         this._refreshItem = new PopupMenu.PopupMenuItem('Refresh Now');
         this._menuActionSignals.push({
             obj: this._refreshItem,
-            id: this._refreshItem.connect('activate', () => this._pollNow()),
+            id: this._refreshItem.connect('activate', () => {
+                this._pollNow();
+                if (this.menu.isOpen)
+                    this._pollProcesses();
+            }),
         });
         this.menu.addMenuItem(this._refreshItem);
 
@@ -133,6 +157,11 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             id: this._prefsItem.connect('activate', () => this._openPreferences()),
         });
         this.menu.addMenuItem(this._prefsItem);
+
+        this._menuOpenSignalId = this.menu.connect('open-state-changed', (_menu, isOpen) => {
+            if (isOpen)
+                this._pollProcesses();
+        });
     }
 
     _connectSettings() {
@@ -231,7 +260,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
 
             if (result.state === 'error') {
                 if (result.error && result.error !== this._lastLoggedError) {
-                    console.warn(`[NVIDIA GPU Stats Revived] ${result.error}`);
+                    console.warn(`[GPU Stats] ${result.error}`);
                     this._lastLoggedError = result.error;
                 }
             } else {
@@ -244,13 +273,44 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             this._snapshot = result;
             this._renderAll();
         }).catch(err => {
-            console.error('[NVIDIA GPU Stats Revived] Unexpected poll error:', err);
+            console.error('[GPU Stats] Unexpected poll error:', err);
+        });
+    }
+
+    _pollProcesses() {
+        if (!this._monitor)
+            return;
+
+        if (this._snapshot.state === 'suspended' || this._snapshot.state === 'error') {
+            this._processState = {status: this._snapshot.state, processes: []};
+            this._renderProcessSection();
+            return;
+        }
+
+        if (this._processState.status === 'idle') {
+            this._processState = {status: 'loading', processes: []};
+            this._renderProcessSection();
+        }
+
+        const optimusPowerCheck = this._settings.get_boolean(SETTINGS.OPTIMUS_POWER_CHECK);
+        this._monitor.pollProcesses({optimusPowerCheck, maxProcesses: 5}).then(result => {
+            if (!result || !this._monitor)
+                return;
+
+            this._processState = {
+                status: result.state,
+                processes: result.processes,
+            };
+            this._renderProcessSection();
+        }).catch(err => {
+            console.error('[GPU Stats] Unexpected process poll error:', err);
         });
     }
 
     _renderAll() {
         this._renderPanel();
         this._renderMenu();
+        this._renderProcessSection();
     }
 
     _clearPanelMetrics() {
@@ -273,7 +333,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             if (showGpuPrefix && visibleDefs.length > 0) {
                 const prefix = new St.Label({
                     text: `${gpuIdx}:`,
-                    style_class: 'nvidia-gpu-stats-gpu-prefix',
+                    style_class: 'gpu-stats-gpu-prefix',
                     y_align: Clutter.ActorAlign.CENTER,
                 });
                 this._metricsBox.add_child(prefix);
@@ -283,7 +343,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
                 const def = visibleDefs[mIdx];
                 const isLast = gpuIdx === gpuCount - 1 && mIdx === visibleDefs.length - 1;
                 const container = new St.BoxLayout({
-                    style_class: 'nvidia-gpu-stats-metric',
+                    style_class: 'gpu-stats-metric',
                 });
 
                 if (!isLast && itemStyle)
@@ -308,7 +368,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
                 if (showLabel) {
                     label = new St.Label({
                         text: NA_TEXT,
-                        style_class: 'nvidia-gpu-stats-value',
+                        style_class: 'gpu-stats-value',
                         y_align: Clutter.ActorAlign.CENTER,
                     });
                     container.add_child(label);
@@ -334,8 +394,8 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         const suspendedBehavior = this._settings.get_string(SETTINGS.SUSPENDED_BEHAVIOR);
         const {state, gpus} = this._snapshot;
 
-        this._statusLabel.remove_style_class_name('nvidia-gpu-stats-suspended');
-        this._statusLabel.remove_style_class_name('nvidia-gpu-stats-error');
+        this._statusLabel.remove_style_class_name('gpu-stats-suspended');
+        this._statusLabel.remove_style_class_name('gpu-stats-error');
 
         if (state === 'loading') {
             this._anchorIcon.visible = true;
@@ -349,7 +409,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             this._metricsBox.visible = false;
             if (suspendedBehavior === 'show-suspended') {
                 this._statusLabel.text = 'Suspended';
-                this._statusLabel.add_style_class_name('nvidia-gpu-stats-suspended');
+                this._statusLabel.add_style_class_name('gpu-stats-suspended');
                 this._statusLabel.visible = true;
             } else {
                 this._statusLabel.visible = false;
@@ -366,7 +426,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             this._metricsBox.visible = false;
             if (state === 'error') {
                 this._statusLabel.text = NA_TEXT;
-                this._statusLabel.add_style_class_name('nvidia-gpu-stats-error');
+                this._statusLabel.add_style_class_name('gpu-stats-error');
                 this._statusLabel.visible = true;
             } else {
                 this._statusLabel.visible = false;
@@ -423,6 +483,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             obj.disconnect(id);
         this._metricToggleSignals = [];
         this._menuMetricWidgets = [];
+        this._menuSubtitleLabels = [];
         this._gpuSection.removeAll();
     }
 
@@ -439,7 +500,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
 
             const valueLabel = new St.Label({
                 text: NA_TEXT,
-                style_class: 'nvidia-gpu-stats-menu-value',
+                style_class: 'gpu-stats-menu-value',
                 y_align: Clutter.ActorAlign.CENTER,
             });
             item.insert_child_at_index(valueLabel, item.get_n_children() - 1);
@@ -461,13 +522,14 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         }
     }
 
-    _addHeaderItem(text, styleClass = 'nvidia-gpu-stats-menu-header') {
-        const header = new PopupMenu.PopupMenuItem(text, {
+    _addStaticItem(section, text, styleClass = 'gpu-stats-menu-header') {
+        const item = new PopupMenu.PopupMenuItem(text, {
             reactive: false,
             can_focus: false,
         });
-        header.label.add_style_class_name(styleClass);
-        this._gpuSection.addMenuItem(header);
+        item.label.add_style_class_name(styleClass);
+        section.addMenuItem(item);
+        return item;
     }
 
     _rebuildMenu(visibleMetrics) {
@@ -476,7 +538,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         const {state, gpus, gpuCount, error} = this._snapshot;
 
         if (state === 'loading') {
-            this._addHeaderItem('NVIDIA GPU — Loading…');
+            this._addStaticItem(this._gpuSection, 'GPU — Loading…');
             this._addMetricSwitchRows(0, visibleMetrics);
             return;
         }
@@ -485,21 +547,22 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             const title = gpuCount > 1
                 ? `${gpuCount} NVIDIA GPUs — Suspended (D3cold)`
                 : 'NVIDIA GPU — Suspended (D3cold)';
-            this._addHeaderItem(title);
-            this._addHeaderItem(
+            this._addStaticItem(this._gpuSection, title);
+            this._addStaticItem(
+                this._gpuSection,
                 'Skipping nvidia-smi while GPU sleeps',
-                'nvidia-gpu-stats-menu-status'
+                'gpu-stats-menu-status'
             );
             this._addMetricSwitchRows(0, visibleMetrics);
             return;
         }
 
         if (state === 'error') {
-            this._addHeaderItem('NVIDIA GPU — Unavailable');
+            this._addStaticItem(this._gpuSection, 'NVIDIA GPU — Unavailable');
             const detail = error
                 ? `nvidia-smi error: ${error.slice(0, 72)}`
                 : 'nvidia-smi unavailable — showing N/A';
-            this._addHeaderItem(detail, 'nvidia-gpu-stats-menu-status');
+            this._addStaticItem(this._gpuSection, detail, 'gpu-stats-menu-status');
             this._addMetricSwitchRows(0, visibleMetrics);
             return;
         }
@@ -512,7 +575,11 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             const title = gpus.length > 1
                 ? `GPU ${gpu.index} — ${gpu.name}`
                 : gpu.name;
-            this._addHeaderItem(title);
+            this._addStaticItem(this._gpuSection, title);
+
+            const subtitleItem = this._addStaticItem(this._gpuSection, '', 'gpu-stats-menu-meta');
+            this._menuSubtitleLabels.push({gpuIdx: i, item: subtitleItem});
+
             this._addMetricSwitchRows(i, visibleMetrics);
         }
     }
@@ -526,6 +593,13 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         if (signature !== this._lastMenuSignature) {
             this._rebuildMenu(visibleMetrics);
             this._lastMenuSignature = signature;
+        }
+
+        for (const entry of this._menuSubtitleLabels) {
+            const gpu = gpus[entry.gpuIdx] ?? null;
+            const subtitle = formatGpuSubtitle(gpu);
+            entry.item.label.text = subtitle;
+            entry.item.visible = Boolean(subtitle);
         }
 
         const formatOptions = this._getFormatOptions();
@@ -552,12 +626,72 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         }
     }
 
+    _renderProcessSection() {
+        this._processSection.removeAll();
+
+        if (this._snapshot.state !== 'ok') {
+            this._processSeparator.visible = false;
+            return;
+        }
+
+        this._processSeparator.visible = true;
+        this._addStaticItem(this._processSection, 'Top VRAM Processes');
+
+        const {status, processes} = this._processState;
+        if (status === 'loading' || status === 'idle') {
+            this._addStaticItem(this._processSection, 'Scanning…', 'gpu-stats-menu-status');
+            return;
+        }
+
+        if (status === 'error') {
+            this._addStaticItem(
+                this._processSection,
+                'Process query unavailable',
+                'gpu-stats-menu-status'
+            );
+            return;
+        }
+
+        if (processes.length === 0) {
+            this._addStaticItem(
+                this._processSection,
+                'No active GPU processes',
+                'gpu-stats-menu-status'
+            );
+            return;
+        }
+
+        const multiGpu = this._snapshot.gpus.length > 1;
+        for (const proc of processes) {
+            const prefix = multiGpu ? `GPU ${proc.gpuIndex} · ` : '';
+            const typeTag = proc.type ? ` (${proc.type})` : '';
+            const item = new PopupMenu.PopupMenuItem(`${prefix}${proc.name}${typeTag}`, {
+                reactive: false,
+                can_focus: false,
+            });
+            item.label.x_expand = true;
+
+            const memLabel = new St.Label({
+                text: formatProcessMemory(proc.memoryMiB),
+                style_class: 'gpu-stats-process-mem',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            item.add_child(memLabel);
+            this._processSection.addMenuItem(item);
+        }
+    }
+
     destroy() {
         this._removeTimeout();
 
         if (this._monitor) {
             this._monitor.destroy();
             this._monitor = null;
+        }
+
+        if (this._menuOpenSignalId > 0) {
+            this.menu?.disconnect(this._menuOpenSignalId);
+            this._menuOpenSignalId = 0;
         }
 
         for (const id of this._settingsSignalIds)
@@ -569,6 +703,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
         this._menuActionSignals = [];
 
         this._clearMenuSection();
+        this._processSection?.removeAll();
         this._clearPanelMetrics();
 
         this._iconCache.clear();
@@ -579,7 +714,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
     }
 });
 
-export default class NvidiaGpuStatsExtension extends Extension {
+export default class GpuStatsExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._indicator = null;
@@ -600,7 +735,7 @@ export default class NvidiaGpuStatsExtension extends Extension {
         const position = this._settings.get_string(SETTINGS.PANEL_POSITION);
         const index = position === 'right' ? 0 : -1;
 
-        this._indicator = new NvidiaStatsIndicator(
+        this._indicator = new GpuStatsIndicator(
             this._settings,
             this.path,
             () => this.openPreferences()

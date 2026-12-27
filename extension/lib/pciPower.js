@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';

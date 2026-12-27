@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 export const SETTINGS = Object.freeze({
     REFRESH_INTERVAL: 'refresh-interval',
@@ -93,6 +93,10 @@ export const NVIDIA_SMI_QUERY_FIELDS = Object.freeze([
     'fan.speed',
     'power.draw',
     'power.limit',
+    'clocks.current.graphics',
+    'clocks.current.memory',
+    'pstate',
+    'driver_version',
     'name',
 ]);
 
@@ -100,4 +104,13 @@ export const NVIDIA_SMI_ARGV = Object.freeze([
     'nvidia-smi',
     `--query-gpu=${NVIDIA_SMI_QUERY_FIELDS.join(',')}`,
     '--format=csv,noheader,nounits',
+]);
+
+export const NVIDIA_SMI_PMON_ARGV = Object.freeze([
+    'nvidia-smi',
+    'pmon',
+    '-c',
+    '1',
+    '-s',
+    'm',
 ]);

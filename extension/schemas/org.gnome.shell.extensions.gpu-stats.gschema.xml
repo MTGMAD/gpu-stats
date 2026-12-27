@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived -->
+<!-- Copyright (C) 2026 Contributors to GPU Stats -->
 <schemalist>
   <schema
-      id="org.gnome.shell.extensions.nvidia-gpu-stats-revived"
-      path="/org/gnome/shell/extensions/nvidia-gpu-stats-revived/">
+      id="org.gnome.shell.extensions.gpu-stats"
+      path="/org/gnome/shell/extensions/gpu-stats/">
 
     <key name="refresh-interval" type="i">
       <default>2</default>
       <range min="1" max="30"/>
       <summary>Refresh Interval (seconds)</summary>
-      <description>How often to poll NVIDIA GPU metrics in seconds.</description>
+      <description>How often to poll GPU metrics in seconds.</description>
     </key>
 
     <key name="panel-position" type="s">
@@ -78,7 +78,7 @@
     <key name="temp-color-enabled" type="b">
       <default>true</default>
       <summary>Temperature Color Thresholds</summary>
-      <description>Tint temperature text yellow/red when crossing configured thresholds.</description>
+      <description>Tint temperature text orange/red when crossing configured thresholds.</description>
     </key>
 
     <key name="temp-warning-threshold" type="i">

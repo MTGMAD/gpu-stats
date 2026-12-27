@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import {METRIC_KEYS} from './constants.js';
 
@@ -275,3 +275,52 @@ export function formatMetric(metricKey, gpu, options = {}) {
         return {text: NA_TEXT, level: 'normal', ratio: null};
     }
 }
+
+/**
+ * Build a compact dropdown subtitle with P-State, GPU/VRAM clocks, and driver version.
+ *
+ * @param {{
+ *   pstate?: string|null,
+ *   graphicsClockMHz?: number|null,
+ *   memoryClockMHz?: number|null,
+ *   driverVersion?: string|null,
+ * }|null} gpu
+ * @returns {string}
+ */
+export function formatGpuSubtitle(gpu) {
+    if (!gpu)
+        return '';
+
+    const parts = [];
+    if (gpu.pstate)
+        parts.push(gpu.pstate);
+
+    const hasGfx = typeof gpu.graphicsClockMHz === 'number' && Number.isFinite(gpu.graphicsClockMHz);
+    const hasMem = typeof gpu.memoryClockMHz === 'number' && Number.isFinite(gpu.memoryClockMHz);
+    if (hasGfx && hasMem)
+        parts.push(`${Math.round(gpu.graphicsClockMHz)} / ${Math.round(gpu.memoryClockMHz)} MHz`);
+    else if (hasGfx)
+        parts.push(`${Math.round(gpu.graphicsClockMHz)} MHz`);
+
+    if (gpu.driverVersion)
+        parts.push(`Driver ${gpu.driverVersion}`);
+
+    return parts.join(' · ');
+}
+
+/**
+ * Format per-process VRAM usage (MiB) compactly as MB or GB.
+ *
+ * @param {number|null|undefined} memoryMiB
+ * @returns {string}
+ */
+export function formatProcessMemory(memoryMiB) {
+    if (typeof memoryMiB !== 'number' || !Number.isFinite(memoryMiB))
+        return '—';
+
+    if (memoryMiB >= MIB_PER_GIB)
+        return `${(memoryMiB / MIB_PER_GIB).toFixed(1)} GB`;
+
+    return `${Math.round(memoryMiB)} MB`;
+}
+

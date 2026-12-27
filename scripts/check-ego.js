@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -166,6 +166,19 @@ for (const m of constantsSrc.matchAll(/icon:\s*'([^']+)'/g)) {
     const iconFile = path.join(EXT_DIR, 'icons', `${m[1]}.svg`);
     if (!fs.existsSync(iconFile))
         fail(`Missing icon referenced in constants.js: icons/${m[1]}.svg`);
+}
+
+// 7. Verify no dead CSS classes or dead GSettings schema keys
+const allJsSource = jsFiles.map(f => fs.readFileSync(f, 'utf8')).join('\n');
+const stylesheetSrc = fs.readFileSync(path.join(EXT_DIR, 'stylesheet.css'), 'utf8');
+for (const m of stylesheetSrc.matchAll(/\.([a-zA-Z0-9_-]+)\s*\{/g)) {
+    if (!allJsSource.includes(m[1]))
+        fail(`Unused CSS class in stylesheet.css: .${m[1]}`);
+}
+
+for (const m of schemaXml.matchAll(/<key name="([^"]+)"/g)) {
+    if (!constantsSrc.includes(`'${m[1]}'`))
+        fail(`Unused GSettings schema key: ${m[1]}`);
 }
 
 if (errors.length > 0) {

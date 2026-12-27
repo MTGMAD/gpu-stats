@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -8,9 +8,11 @@ import {METRIC_KEYS} from '../extension/lib/constants.js';
 import {
     NA_TEXT,
     celsiusToFahrenheit,
+    formatGpuSubtitle,
     formatMetric,
     formatPercent,
     formatPower,
+    formatProcessMemory,
     formatTemperature,
     formatVram,
     getTemperatureLevel,
@@ -156,4 +158,33 @@ test('formatMetric applies muted green/orange/red levels and bar ratios across a
     // Missing power.limit falls back cleanly to normal and null ratio without error
     const noLimitGpu = {...gpu, powerLimit: null};
     assert.deepEqual(formatMetric(METRIC_KEYS.POWER, noLimitGpu, opts), {text: '288W', level: 'normal', ratio: null});
+});
+
+test('formatGpuSubtitle formats P-state, GPU/VRAM clocks, and driver version gracefully', () => {
+    assert.equal(
+        formatGpuSubtitle({
+            pstate: 'P8',
+            graphicsClockMHz: 210,
+            memoryClockMHz: 405,
+            driverVersion: '570.124.04',
+        }),
+        'P8 · 210 / 405 MHz · Driver 570.124.04'
+    );
+    assert.equal(
+        formatGpuSubtitle({
+            pstate: 'P0',
+            graphicsClockMHz: 2505,
+            memoryClockMHz: null,
+            driverVersion: null,
+        }),
+        'P0 · 2505 MHz'
+    );
+    assert.equal(formatGpuSubtitle(null), '');
+});
+
+test('formatProcessMemory formats MiB as MB or GB cleanly', () => {
+    assert.equal(formatProcessMemory(420), '420 MB');
+    assert.equal(formatProcessMemory(1024), '1.0 GB');
+    assert.equal(formatProcessMemory(9420), '9.2 GB');
+    assert.equal(formatProcessMemory(null), '—');
 });

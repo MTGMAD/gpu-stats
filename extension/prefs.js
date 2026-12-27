@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
@@ -109,7 +109,7 @@ function createBoolSwitchRow({settings, key, title, subtitle}) {
     return row;
 }
 
-export default class NvidiaGpuStatsPreferences extends ExtensionPreferences {
+export default class GpuStatsPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         window._settings = settings;

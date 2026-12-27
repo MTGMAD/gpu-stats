@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {NVIDIA_SMI_ARGV} from './constants.js';
-import {parseSmiOutput} from './parser.js';
+import {NVIDIA_SMI_ARGV, NVIDIA_SMI_PMON_ARGV} from './constants.js';
+import {parsePmonOutput, parseSmiOutput} from './parser.js';
 import {PciPowerMonitor} from './pciPower.js';
 
 /**
@@ -15,7 +15,7 @@ import {PciPowerMonitor} from './pciPower.js';
  * @param {Gio.Cancellable|null} cancellable
  * @returns {Promise<string>}
  */
-export function execCommunicateAsync(argv, cancellable = null) {
+function execCommunicateAsync(argv, cancellable = null) {
     const proc = new Gio.Subprocess({
         argv: [...argv],
         flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
@@ -49,14 +49,15 @@ export function execCommunicateAsync(argv, cancellable = null) {
 }
 
 /**
- * Single-call asynchronous NVIDIA GPU poller with Optimus D3cold sleep protection
- * and single-flight concurrency control.
+ * Single-call asynchronous NVIDIA GPU poller with Optimus D3cold sleep protection,
+ * single-flight concurrency control, and on-demand VRAM process inspection.
  */
 export class GpuMonitor {
     constructor() {
         this._cancellable = new Gio.Cancellable();
         this._pciPower = new PciPowerMonitor();
         this._inFlight = false;
+        this._procInFlight = false;
     }
 
     /**
@@ -126,6 +127,44 @@ export class GpuMonitor {
         }
     }
 
+    /**
+     * Fetch top VRAM-using GPU processes on demand (only called when dropdown menu opens).
+     * Respects Optimus D3cold sleep check so opening the menu never wakes a suspended dGPU.
+     *
+     * @param {{optimusPowerCheck?: boolean, maxProcesses?: number}} options
+     * @returns {Promise<{state: 'ok'|'suspended'|'error', processes: Array<object>}|null>}
+     */
+    async pollProcesses(options = {}) {
+        const {optimusPowerCheck = true, maxProcesses = 5} = options;
+
+        if (this._procInFlight || !this._cancellable || this._cancellable.is_cancelled())
+            return null;
+
+        this._procInFlight = true;
+        const cancellable = this._cancellable;
+
+        try {
+            if (optimusPowerCheck) {
+                const powerState = await this._pciPower.checkPowerState(cancellable);
+                if (powerState.allSuspended)
+                    return {state: 'suspended', processes: []};
+            }
+
+            const stdout = await execCommunicateAsync(NVIDIA_SMI_PMON_ARGV, cancellable);
+            return {
+                state: 'ok',
+                processes: parsePmonOutput(stdout, maxProcesses),
+            };
+        } catch (err) {
+            if (err.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                return null;
+
+            return {state: 'error', processes: []};
+        } finally {
+            this._procInFlight = false;
+        }
+    }
+
     destroy() {
         if (this._cancellable) {
             this._cancellable.cancel();
@@ -134,5 +173,6 @@ export class GpuMonitor {
         this._pciPower?.reset();
         this._pciPower = null;
         this._inFlight = false;
+        this._procInFlight = false;
     }
 }

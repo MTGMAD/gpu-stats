@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+// Copyright (C) 2026 Contributors to GPU Stats
 
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
@@ -41,7 +41,7 @@ export class VerticalBarGauge {
         this._level = 'normal';
 
         this._area = new St.DrawingArea({
-            style_class: 'nvidia-gpu-stats-bar',
+            style_class: 'gpu-stats-bar',
             y_align: Clutter.ActorAlign.CENTER,
         });
 

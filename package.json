@@ -1,9 +1,9 @@
 {
-  "name": "nvidia-gpu-stats-revived",
+  "name": "gpu-stats",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "NVIDIA GPU Stats Revived — modern non-blocking GNOME Shell 45-51 extension",
+  "description": "GPU Stats — modern non-blocking GNOME Shell 45-51 GPU monitor (NVIDIA GPUs)",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "node --test tests/*.test.js",

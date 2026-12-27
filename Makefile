@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
+# Copyright (C) 2026 Contributors to GPU Stats
 
-UUID := nvidia-gpu-stats-revived@mtgmad.github.io
+UUID := gpu-stats@mtgmad.github.io
 INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 
 .PHONY: test check validate-schema pack install uninstall clean
