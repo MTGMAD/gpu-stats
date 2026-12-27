@@ -28,12 +28,16 @@
     opacity: 0.75;
 }
 
-.nvidia-gpu-stats-temp-warning {
-    color: #f6d32d;
+.nvidia-gpu-stats-level-low {
+    color: #81c995;
 }
 
-.nvidia-gpu-stats-temp-critical {
-    color: #ff7b63;
+.nvidia-gpu-stats-level-warning {
+    color: #e6a96b;
+}
+
+.nvidia-gpu-stats-level-critical {
+    color: #e67c73;
     font-weight: 700;
 }
 

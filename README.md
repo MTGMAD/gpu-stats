@@ -7,10 +7,10 @@ Inspired by [NVIDIA GPU Stats Tool](https://github.com/ethanwharris/gnome-nvidia
 ## Key Features
 
 - **Zero UI-Thread Stutter:** Uses asynchronous `Gio.Subprocess` (`communicate_utf8_async`) with a single-flight guard and `Gio.Cancellable` cleanup—no blocking calls on GNOME Shell's main thread.
-- **Single-Call Polling:** Fetches GPU utilization, temperature, VRAM used/total, power draw, fan speed, and GPU name in **one** `nvidia-smi` invocation per refresh interval.
+- **Single-Call Polling:** Fetches GPU utilization, temperature, VRAM used/total, power draw, power limit, fan speed, and GPU name in **one** `nvidia-smi` invocation per refresh interval.
 - **Optimus / Hybrid Laptop D3cold Protection:** Checks `/sys/bus/pci/devices/<slot>/power/runtime_status` asynchronously before spawning `nvidia-smi`. When the discrete GPU is `suspended`, polling is skipped so your laptop battery isn't drained by waking the dGPU.
 - **VRAM in GB or %:** Defaults to human-readable gigabytes (e.g., `11.2 / 16 GB`), with options for `GB (Used)` and `%`—ideal for local AI models, rendering, and gaming.
-- **Power Draw & Temperature Color Thresholds:** Displays live wattage (e.g., `185W`) and optionally tints the temperature readout yellow/red when crossing configurable warning/critical thresholds (default `75°C` / `85°C`).
+- **Power Draw, Temperature Alerts & Opt-In Usage Color Coding:** Displays live wattage (e.g., `185W`) with configurable temperature alert thresholds (default `75°C` / `85°C`), plus an optional muted green / orange / red color scale across GPU %, VRAM, Fan %, Power (% of TDP), and Temperature.
 - **Graceful Driver-Update Handling:** Clears live metrics to `N/A` if `nvidia-smi` fails (for example, after a driver update before rebooting) instead of freezing stale readings on screen.
 - **Modern Libadwaita Preferences & Quick Dropdown Toggles:** Pin or unpin any metric directly from the top-bar dropdown or customize polling, layout, formatting, thresholds, and Optimus behavior in Preferences.
 - **Multi-GPU Ready:** Parses `nvidia-smi` row-by-row for single- and multi-GPU machines.

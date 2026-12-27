@@ -84,6 +84,26 @@
       <description>GPU temperature in Celsius at which the critical color is applied.</description>
     </key>
 
+    <key name="usage-color-enabled" type="b">
+      <default>false</default>
+      <summary>Usage Color Coding</summary>
+      <description>Tint metric readouts in muted green, orange, and red based on usage percentage (and temperature thresholds).</description>
+    </key>
+
+    <key name="usage-warning-threshold" type="i">
+      <default>50</default>
+      <range min="10" max="95"/>
+      <summary>Elevated Usage Threshold (%)</summary>
+      <description>Usage percentage at which metric numbers turn muted orange.</description>
+    </key>
+
+    <key name="usage-critical-threshold" type="i">
+      <default>80</default>
+      <range min="20" max="100"/>
+      <summary>High Usage Threshold (%)</summary>
+      <description>Usage percentage at which metric numbers turn muted red.</description>
+    </key>
+
     <key name="optimus-power-check" type="b">
       <default>true</default>
       <summary>Optimus / D3cold Sleep Protection</summary>

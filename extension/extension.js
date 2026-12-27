@@ -12,27 +12,31 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {METRIC_KEYS, METRICS, SETTINGS} from './lib/constants.js';
+import {METRICS, SETTINGS} from './lib/constants.js';
 import {NA_TEXT, formatMetric} from './lib/formatter.js';
 import {GpuMonitor} from './lib/gpuMonitor.js';
 
-const TEMP_WARNING_CLASS = 'nvidia-gpu-stats-temp-warning';
-const TEMP_CRITICAL_CLASS = 'nvidia-gpu-stats-temp-critical';
+const LEVEL_LOW_CLASS = 'nvidia-gpu-stats-level-low';
+const LEVEL_WARNING_CLASS = 'nvidia-gpu-stats-level-warning';
+const LEVEL_CRITICAL_CLASS = 'nvidia-gpu-stats-level-critical';
 
 /**
- * Apply or clear temperature threshold CSS classes on a label.
+ * Apply or clear usage/threshold color CSS classes on a metric label.
  *
  * @param {St.Label} label
- * @param {'normal'|'warning'|'critical'} level
+ * @param {'normal'|'low'|'warning'|'critical'} level
  */
 function applyLevelStyle(label, level) {
-    label.remove_style_class_name(TEMP_WARNING_CLASS);
-    label.remove_style_class_name(TEMP_CRITICAL_CLASS);
+    label.remove_style_class_name(LEVEL_LOW_CLASS);
+    label.remove_style_class_name(LEVEL_WARNING_CLASS);
+    label.remove_style_class_name(LEVEL_CRITICAL_CLASS);
 
-    if (level === 'warning')
-        label.add_style_class_name(TEMP_WARNING_CLASS);
+    if (level === 'low')
+        label.add_style_class_name(LEVEL_LOW_CLASS);
+    else if (level === 'warning')
+        label.add_style_class_name(LEVEL_WARNING_CLASS);
     else if (level === 'critical')
-        label.add_style_class_name(TEMP_CRITICAL_CLASS);
+        label.add_style_class_name(LEVEL_CRITICAL_CLASS);
 }
 
 const NvidiaStatsIndicator = GObject.registerClass(
@@ -144,6 +148,9 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             SETTINGS.TEMP_COLOR_ENABLED,
             SETTINGS.TEMP_WARNING,
             SETTINGS.TEMP_CRITICAL,
+            SETTINGS.USAGE_COLOR_ENABLED,
+            SETTINGS.USAGE_WARNING,
+            SETTINGS.USAGE_CRITICAL,
             SETTINGS.SUSPENDED_BEHAVIOR,
         ];
 
@@ -170,6 +177,9 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             tempColorEnabled: this._settings.get_boolean(SETTINGS.TEMP_COLOR_ENABLED),
             tempWarningC: this._settings.get_int(SETTINGS.TEMP_WARNING),
             tempCriticalC: this._settings.get_int(SETTINGS.TEMP_CRITICAL),
+            usageColorEnabled: this._settings.get_boolean(SETTINGS.USAGE_COLOR_ENABLED),
+            usageWarningPct: this._settings.get_int(SETTINGS.USAGE_WARNING),
+            usageCriticalPct: this._settings.get_int(SETTINGS.USAGE_CRITICAL),
         };
     }
 
@@ -369,10 +379,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
             const gpu = gpus[widget.gpuIdx] ?? null;
             const formatted = formatMetric(widget.metricKey, gpu, formatOptions);
             widget.label.text = formatted.text;
-            applyLevelStyle(
-                widget.label,
-                widget.metricKey === METRIC_KEYS.TEMPERATURE ? formatted.level : 'normal'
-            );
+            applyLevelStyle(widget.label, formatted.level);
         }
     }
 
@@ -502,10 +509,7 @@ class NvidiaStatsIndicator extends PanelMenu.Button {
                     const gpu = gpus[entry.gpuIdx] ?? null;
                     const formatted = formatMetric(entry.metricKey, gpu, formatOptions);
                     entry.valueLabel.text = formatted.text;
-                    applyLevelStyle(
-                        entry.valueLabel,
-                        entry.metricKey === METRIC_KEYS.TEMPERATURE ? formatted.level : 'normal'
-                    );
+                    applyLevelStyle(entry.valueLabel, formatted.level);
                 }
             }
         } finally {

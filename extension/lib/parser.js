@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Contributors to NVIDIA GPU Stats Revived
 
-const EXPECTED_NUMERIC_COLUMNS = 7;
+const EXPECTED_NUMERIC_COLUMNS = 8;
 
 /**
  * Parse a numeric CSV field emitted by nvidia-smi (--format=csv,noheader,nounits).
@@ -25,7 +25,8 @@ export function parseNumericField(raw) {
 /**
  * Parse stdout from a single nvidia-smi CSV query into normalized per-GPU objects.
  * Expected column order matches NVIDIA_SMI_QUERY_FIELDS:
- *   index, utilization.gpu, temperature.gpu, memory.used, memory.total, fan.speed, power.draw, name
+ *   index, utilization.gpu, temperature.gpu, memory.used, memory.total,
+ *   fan.speed, power.draw, power.limit, name
  *
  * @param {string} stdout
  * @returns {Array<{
@@ -37,6 +38,7 @@ export function parseNumericField(raw) {
  *   memoryTotalMiB: number|null,
  *   fan: number|null,
  *   power: number|null,
+ *   powerLimit: number|null,
  * }>}
  */
 export function parseSmiOutput(stdout) {
@@ -68,6 +70,7 @@ export function parseSmiOutput(stdout) {
             memoryTotalMiB: parseNumericField(parts[4]),
             fan: parseNumericField(parts[5]),
             power: parseNumericField(parts[6]),
+            powerLimit: parseNumericField(parts[7]),
         });
     }
 

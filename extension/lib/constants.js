@@ -12,6 +12,9 @@ export const SETTINGS = Object.freeze({
     TEMP_COLOR_ENABLED: 'temp-color-enabled',
     TEMP_WARNING: 'temp-warning-threshold',
     TEMP_CRITICAL: 'temp-critical-threshold',
+    USAGE_COLOR_ENABLED: 'usage-color-enabled',
+    USAGE_WARNING: 'usage-warning-threshold',
+    USAGE_CRITICAL: 'usage-critical-threshold',
     OPTIMUS_POWER_CHECK: 'optimus-power-check',
     SUSPENDED_BEHAVIOR: 'suspended-behavior',
 });
@@ -82,6 +85,7 @@ export const NVIDIA_SMI_QUERY_FIELDS = Object.freeze([
     'memory.total',
     'fan.speed',
     'power.draw',
+    'power.limit',
     'name',
 ]);
 

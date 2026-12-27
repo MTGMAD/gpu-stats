@@ -275,6 +275,50 @@ export default class NvidiaGpuStatsPreferences extends ExtensionPreferences {
                 settings.set_int(SETTINGS.TEMP_WARNING, Math.max(30, crit));
         }));
 
+        const usageColorRow = createBoolSwitchRow({
+            settings,
+            key: SETTINGS.USAGE_COLOR_ENABLED,
+            title: 'Usage Color Coding (All Metrics)',
+            subtitle: 'Tint GPU %, VRAM, Fan, Power (% of TDP), and Temp in muted green, orange, and red',
+        });
+        displayGroup.add(usageColorRow);
+
+        const usageWarningRow = createIntSpinRow({
+            settings,
+            key: SETTINGS.USAGE_WARNING,
+            title: 'Elevated Usage Threshold (%)',
+            subtitle: 'Percentage at which metric numbers turn muted orange',
+            lower: 10,
+            upper: 95,
+        });
+        settings.bind(SETTINGS.USAGE_COLOR_ENABLED, usageWarningRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        displayGroup.add(usageWarningRow);
+
+        const usageCriticalRow = createIntSpinRow({
+            settings,
+            key: SETTINGS.USAGE_CRITICAL,
+            title: 'High Usage Threshold (%)',
+            subtitle: 'Percentage at which metric numbers turn muted red',
+            lower: 20,
+            upper: 100,
+        });
+        settings.bind(SETTINGS.USAGE_COLOR_ENABLED, usageCriticalRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        displayGroup.add(usageCriticalRow);
+
+        settingsSignals.push(settings.connect(`changed::${SETTINGS.USAGE_WARNING}`, () => {
+            const warn = settings.get_int(SETTINGS.USAGE_WARNING);
+            const crit = settings.get_int(SETTINGS.USAGE_CRITICAL);
+            if (warn > crit)
+                settings.set_int(SETTINGS.USAGE_CRITICAL, Math.min(100, warn));
+        }));
+
+        settingsSignals.push(settings.connect(`changed::${SETTINGS.USAGE_CRITICAL}`, () => {
+            const warn = settings.get_int(SETTINGS.USAGE_WARNING);
+            const crit = settings.get_int(SETTINGS.USAGE_CRITICAL);
+            if (crit < warn)
+                settings.set_int(SETTINGS.USAGE_WARNING, Math.max(10, crit));
+        }));
+
         page.add(displayGroup);
 
         // 4. Optimus / Hybrid Laptops group

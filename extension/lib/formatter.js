@@ -51,14 +51,15 @@ export function formatTemperature(celsius, unit = 'celsius') {
  * Classify a Celsius temperature against user-defined warning/critical thresholds.
  *
  * @param {number|null|undefined} celsius
- * @param {{enabled?: boolean, warningC?: number, criticalC?: number}} options
- * @returns {'normal'|'warning'|'critical'}
+ * @param {{enabled?: boolean, warningC?: number, criticalC?: number, colorLow?: boolean}} options
+ * @returns {'normal'|'low'|'warning'|'critical'}
  */
 export function getTemperatureLevel(celsius, options = {}) {
     const {
         enabled = true,
         warningC = 75,
         criticalC = 85,
+        colorLow = false,
     } = options;
 
     if (!enabled || typeof celsius !== 'number' || !Number.isFinite(celsius))
@@ -70,7 +71,49 @@ export function getTemperatureLevel(celsius, options = {}) {
     if (celsius >= warningC)
         return 'warning';
 
-    return 'normal';
+    return colorLow ? 'low' : 'normal';
+}
+
+/**
+ * Classify a percentage metric (0-100%) into muted green (low), orange (warning), or red (critical).
+ *
+ * @param {number|null|undefined} percent
+ * @param {{enabled?: boolean, warningPct?: number, criticalPct?: number}} options
+ * @returns {'normal'|'low'|'warning'|'critical'}
+ */
+export function getUsageLevel(percent, options = {}) {
+    const {
+        enabled = false,
+        warningPct = 50,
+        criticalPct = 80,
+    } = options;
+
+    if (!enabled || typeof percent !== 'number' || !Number.isFinite(percent))
+        return 'normal';
+
+    if (percent >= criticalPct)
+        return 'critical';
+
+    if (percent >= warningPct)
+        return 'warning';
+
+    return 'low';
+}
+
+/**
+ * Compute a percentage from a numerator and positive denominator, returning null if unavailable.
+ *
+ * @param {number|null|undefined} value
+ * @param {number|null|undefined} total
+ * @returns {number|null}
+ */
+function ratioPercent(value, total) {
+    if (typeof value !== 'number' || !Number.isFinite(value))
+        return null;
+    if (typeof total !== 'number' || !Number.isFinite(total) || total <= 0)
+        return null;
+
+    return (value / total) * 100;
 }
 
 /**
@@ -127,7 +170,7 @@ export function formatPower(watts) {
 }
 
 /**
- * Format any supported metric for display along with its alert level.
+ * Format any supported metric for display along with its alert/usage color level.
  *
  * @param {string} metricKey
  * @param {object|null} gpu
@@ -137,16 +180,28 @@ export function formatPower(watts) {
  *   tempColorEnabled?: boolean,
  *   tempWarningC?: number,
  *   tempCriticalC?: number,
+ *   usageColorEnabled?: boolean,
+ *   usageWarningPct?: number,
+ *   usageCriticalPct?: number,
  * }} options
- * @returns {{text: string, level: 'normal'|'warning'|'critical'}}
+ * @returns {{text: string, level: 'normal'|'low'|'warning'|'critical'}}
  */
 export function formatMetric(metricKey, gpu, options = {}) {
     if (!gpu)
         return {text: NA_TEXT, level: 'normal'};
 
+    const usageOpts = {
+        enabled: options.usageColorEnabled,
+        warningPct: options.usageWarningPct,
+        criticalPct: options.usageCriticalPct,
+    };
+
     switch (metricKey) {
     case METRIC_KEYS.UTILIZATION:
-        return {text: formatPercent(gpu.utilization), level: 'normal'};
+        return {
+            text: formatPercent(gpu.utilization),
+            level: getUsageLevel(gpu.utilization, usageOpts),
+        };
     case METRIC_KEYS.TEMPERATURE:
         return {
             text: formatTemperature(gpu.temperature, options.tempUnit),
@@ -154,17 +209,24 @@ export function formatMetric(metricKey, gpu, options = {}) {
                 enabled: options.tempColorEnabled,
                 warningC: options.tempWarningC,
                 criticalC: options.tempCriticalC,
+                colorLow: Boolean(options.usageColorEnabled),
             }),
         };
     case METRIC_KEYS.MEMORY:
         return {
             text: formatVram(gpu.memoryUsedMiB, gpu.memoryTotalMiB, options.vramFormat),
-            level: 'normal',
+            level: getUsageLevel(ratioPercent(gpu.memoryUsedMiB, gpu.memoryTotalMiB), usageOpts),
         };
     case METRIC_KEYS.POWER:
-        return {text: formatPower(gpu.power), level: 'normal'};
+        return {
+            text: formatPower(gpu.power),
+            level: getUsageLevel(ratioPercent(gpu.power, gpu.powerLimit), usageOpts),
+        };
     case METRIC_KEYS.FAN:
-        return {text: formatPercent(gpu.fan), level: 'normal'};
+        return {
+            text: formatPercent(gpu.fan),
+            level: getUsageLevel(gpu.fan, usageOpts),
+        };
     default:
         return {text: NA_TEXT, level: 'normal'};
     }

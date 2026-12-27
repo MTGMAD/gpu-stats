@@ -23,7 +23,7 @@ test('parseNumericField handles valid numbers and nvidia-smi sentinel strings', 
 });
 
 test('parseSmiOutput parses single-GPU CSV output accurately', () => {
-    const sample = '0, 42, 64, 11469, 16384, 55, 185.40, NVIDIA GeForce RTX 4080\n';
+    const sample = '0, 42, 64, 11469, 16384, 55, 185.40, 320.00, NVIDIA GeForce RTX 4080\n';
     const gpus = parseSmiOutput(sample);
 
     assert.equal(gpus.length, 1);
@@ -36,13 +36,14 @@ test('parseSmiOutput parses single-GPU CSV output accurately', () => {
         memoryTotalMiB: 16384,
         fan: 55,
         power: 185.4,
+        powerLimit: 320,
     });
 });
 
 test('parseSmiOutput parses multi-GPU rows and preserves [N/A] laptop fields', () => {
     const sample = [
-        '0, 99, 78, 22528, 24564, 72, 342.10, NVIDIA GeForce RTX 4090',
-        '1, 5, 45, 512, 8192, [Not Supported], [N/A], NVIDIA GeForce RTX 4060 Laptop GPU',
+        '0, 99, 78, 22528, 24564, 72, 342.10, 450.00, NVIDIA GeForce RTX 4090',
+        '1, 5, 45, 512, 8192, [Not Supported], [N/A], [N/A], NVIDIA GeForce RTX 4060 Laptop GPU',
     ].join('\r\n');
 
     const gpus = parseSmiOutput(sample);
@@ -51,15 +52,17 @@ test('parseSmiOutput parses multi-GPU rows and preserves [N/A] laptop fields', (
     assert.equal(gpus[0].name, 'NVIDIA GeForce RTX 4090');
     assert.equal(gpus[0].memoryUsedMiB, 22528);
     assert.equal(gpus[0].memoryTotalMiB, 24564);
+    assert.equal(gpus[0].powerLimit, 450);
 
     assert.equal(gpus[1].index, 1);
     assert.equal(gpus[1].name, 'NVIDIA GeForce RTX 4060 Laptop GPU');
     assert.equal(gpus[1].fan, null);
     assert.equal(gpus[1].power, null);
+    assert.equal(gpus[1].powerLimit, null);
 });
 
 test('parseSmiOutput preserves GPU names containing commas', () => {
-    const sample = '0, 10, 50, 1024, 8192, 30, 40.0, NVIDIA RTX, Workstation Edition\n';
+    const sample = '0, 10, 50, 1024, 8192, 30, 40.0, 200.0, NVIDIA RTX, Workstation Edition\n';
     const gpus = parseSmiOutput(sample);
 
     assert.equal(gpus.length, 1);
