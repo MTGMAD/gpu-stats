@@ -6,6 +6,16 @@ A lightweight, non-blocking GPU monitor for the GNOME top bar supporting **GNOME
 
 Inspired by [NVIDIA GPU Stats Tool](https://github.com/ethanwharris/gnome-nvidia-extension), rewritten from scratch to eliminate desktop/gaming micro-stutters, prevent Optimus laptop battery drain, and follow modern GNOME Shell & EGO review guidelines.
 
+## Screenshots
+
+### Desktop Top Bar & Dropdown
+![GPU Stats on GNOME Desktop](screenshots/01%20-%20GPU%20Stats.png)
+
+### Dropdown Menu & Preferences
+| Dropdown (Metrics, Clocks/P-State & Top VRAM Processes) | Preferences (Libadwaita) |
+| :---: | :---: |
+| ![GPU Stats Dropdown](screenshots/02%20-%20GPU%20Stats%20Drop%20down.png) | ![GPU Stats Preferences](screenshots/03%20-%20GPU%20Stats%20Settings.png) |
+
 ## Key Features
 
 - **Zero UI-Thread Stutter:** Uses asynchronous `Gio.Subprocess` (`communicate_utf8_async`) with a single-flight guard and `Gio.Cancellable` cleanup—no blocking calls on GNOME Shell's main thread.

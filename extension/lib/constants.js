@@ -63,9 +63,9 @@ export const PANEL_POSITIONS = Object.freeze([
 ]);
 
 export const PANEL_DISPLAY_STYLES = Object.freeze([
-    Object.freeze({value: 'numbers', label: 'Numbers only (Bars off)'}),
-    Object.freeze({value: 'bars', label: 'Vertical Bars (Astra-style)'}),
-    Object.freeze({value: 'bars-and-numbers', label: 'Vertical Bars + Numbers'}),
+    Object.freeze({value: 'numbers', label: 'Numbers'}),
+    Object.freeze({value: 'bars', label: 'Vertical Bars'}),
+    Object.freeze({value: 'bars-and-numbers', label: 'Bars + Numbers'}),
 ]);
 
 export const VRAM_FORMATS = Object.freeze([

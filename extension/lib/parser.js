@@ -104,15 +104,21 @@ export function parseSmiOutput(stdout) {
 }
 
 /**
- * Strip directory components from a process command path.
+ * Extract the clean executable basename from a pmon command string, stripping directory
+ * prefixes and trailing CLI flags (e.g. "/usr/bin/chrome --render-node=/dev/dri/renderD129" -> "chrome").
  *
  * @param {string} rawCommand
  * @returns {string}
  */
 function shortProcessName(rawCommand) {
     const trimmed = rawCommand.trim();
-    const slashIdx = trimmed.lastIndexOf('/');
-    return slashIdx >= 0 ? trimmed.slice(slashIdx + 1) : trimmed;
+    if (!trimmed)
+        return '';
+
+    const flagIdx = trimmed.search(/\s+-/);
+    const executable = (flagIdx >= 0 ? trimmed.slice(0, flagIdx) : trimmed).trim();
+    const slashIdx = executable.lastIndexOf('/');
+    return slashIdx >= 0 ? executable.slice(slashIdx + 1) : executable;
 }
 
 /**

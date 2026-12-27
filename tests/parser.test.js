@@ -98,15 +98,16 @@ test('parsePmonOutput parses newer drivers with ccpm column, sorts by VRAM, and 
         '# Idx          #   C/G     MB     MB    name',
         '    0       1111     G    312      -    /usr/bin/gnome-shell',
         '    0       2222     C   9420      0    /usr/local/bin/ollama',
-        '    0       3333   C+G   3100      0    python3',
-        '    0       4444     G    120      -    firefox',
+        '    0       3333   C+G   3100      0    /opt/chrome/chrome --render-node=/dev/dri/renderD129 --cr',
+        '    0       4444   C+G    129      -    Antigravity --g',
     ].join('\n');
 
-    const procs = parsePmonOutput(sample, 3);
-    assert.equal(procs.length, 3);
+    const procs = parsePmonOutput(sample, 4);
+    assert.equal(procs.length, 4);
     assert.deepEqual(procs[0], {gpuIndex: 0, pid: 2222, type: 'C', memoryMiB: 9420, name: 'ollama'});
-    assert.deepEqual(procs[1], {gpuIndex: 0, pid: 3333, type: 'C+G', memoryMiB: 3100, name: 'python3'});
+    assert.deepEqual(procs[1], {gpuIndex: 0, pid: 3333, type: 'C+G', memoryMiB: 3100, name: 'chrome'});
     assert.deepEqual(procs[2], {gpuIndex: 0, pid: 1111, type: 'G', memoryMiB: 312, name: 'gnome-shell'});
+    assert.deepEqual(procs[3], {gpuIndex: 0, pid: 4444, type: 'C+G', memoryMiB: 129, name: 'Antigravity'});
 });
 
 test('parsePmonOutput parses older drivers without ccpm and skips idle placeholder rows', () => {

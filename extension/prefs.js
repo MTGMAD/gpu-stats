@@ -245,7 +245,7 @@ export default class GpuStatsPreferences extends ExtensionPreferences {
             settings,
             key: SETTINGS.TEMP_COLOR_ENABLED,
             title: 'Temperature Color Thresholds',
-            subtitle: 'Tint temperature text yellow (warning) or red (critical)',
+            subtitle: 'Tint temperature text orange (warning) or red (critical)',
         });
         displayGroup.add(tempColorRow);
 
@@ -253,7 +253,7 @@ export default class GpuStatsPreferences extends ExtensionPreferences {
             settings,
             key: SETTINGS.TEMP_WARNING,
             title: 'Warning Threshold (°C)',
-            subtitle: 'Temperature at which text turns yellow',
+            subtitle: 'Temperature at which text turns orange',
             lower: 30,
             upper: 110,
         });
