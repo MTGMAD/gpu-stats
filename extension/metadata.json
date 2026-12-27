@@ -12,5 +12,5 @@
     "51"
   ],
   "settings-schema": "org.gnome.shell.extensions.gpu-stats",
-  "url": "https://github.com/MTGMAD/nvidia-gpu-stats-revived"
+  "url": "https://github.com/MTGMAD/gpu-stats"
 }

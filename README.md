@@ -30,8 +30,8 @@ Inspired by [NVIDIA GPU Stats Tool](https://github.com/ethanwharris/gnome-nvidia
 
 ```bash
 cd ~/Downloads
-git clone https://github.com/MTGMAD/nvidia-gpu-stats-revived.git
-cd nvidia-gpu-stats-revived
+git clone https://github.com/MTGMAD/gpu-stats.git
+cd gpu-stats
 make install
 ```
 
